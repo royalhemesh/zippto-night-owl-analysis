@@ -1,2 +1,7 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+data/raw/
+*.zip
+.env
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
