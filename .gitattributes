@@ -1,6 +1,20 @@
-ziptto_owl_dataset/
-*.zip
-*.duckdb
-*.duckdb.wal
-.vscode/
-__pycache__/
+# Normalize all text files to LF in the repo
+* text=auto eol=lf
+
+# Explicitly treat code and docs as text
+*.sql text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.ipynb text eol=lf
+
+# Never try to diff or alter line endings on binaries
+*.docx binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.duckdb binary
+*.parquet binary
+*.zip binary
