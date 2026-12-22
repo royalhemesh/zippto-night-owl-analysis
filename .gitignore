@@ -1,0 +1,6 @@
+ziptto_owl_dataset/
+*.zip
+*.duckdb
+*.duckdb.wal
+.vscode/
+__pycache__/
