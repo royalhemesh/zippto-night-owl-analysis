@@ -1,0 +1,211 @@
+-- =============================================================================
+-- M3: Zippto Night Owl — The 12 Business Questions (DuckDB)
+-- Prerequisite: run sql/m1_clean.sql first.
+-- Cost constants from cost_sheet.json:
+--   gross_margin_on_goods = 0.22
+--   packaging_cost_per_order = 7.0
+--   night_store_cost_per_store_per_night_inr = 2300.0
+-- Base-case assumption: refunds reduce margin by 22% of refund_gmv (deducted once),
+-- while rider and packaging costs remain intact.
+-- =============================================================================
+
+-- Q1: Delivered orders after cleaning (all 16 weeks)
+SELECT COUNT(*) AS delivered_orders
+FROM orders_delivered_clean;
+
+
+-- Q2: Net GMV (GMV - refunds) by city since launch (ranked)
+WITH ref_by_order AS (
+    SELECT parent_order_id, SUM(refund_gmv) AS refund_gmv
+    FROM orders_refunds_clean
+    GROUP BY parent_order_id
+)
+SELECT
+    o.city_clean,
+    ROUND(SUM(o.gmv), 2) AS gross_gmv,
+    ROUND(SUM(COALESCE(r.refund_gmv, 0)), 2) AS refund_gmv,
+    ROUND(SUM(o.gmv - COALESCE(r.refund_gmv, 0)), 2) AS net_gmv,
+    RANK() OVER (ORDER BY SUM(o.gmv - COALESCE(r.refund_gmv, 0)) DESC) AS city_rank
+FROM orders_delivered_clean o
+LEFT JOIN ref_by_order r
+    ON o.order_id = r.parent_order_id
+WHERE o.is_post_launch = TRUE
+GROUP BY o.city_clean
+ORDER BY city_rank;
+
+
+-- Q3: Share of orders since launch that are night orders (%)
+SELECT
+    COUNT(*) FILTER (WHERE is_night = TRUE) AS night_orders,
+    COUNT(*) AS total_orders,
+    ROUND(100.0 * COUNT(*) FILTER (WHERE is_night = TRUE) / COUNT(*), 2) AS night_share_pct
+FROM orders_delivered_clean
+WHERE is_post_launch = TRUE;
+
+
+-- Q4: Average Order Value (Gross GMV) for night and day since launch
+SELECT
+    CASE WHEN is_night THEN 'Night (00-03)' ELSE 'Day (04-23)' END AS window_name,
+    COUNT(*) AS orders,
+    ROUND(AVG(gmv), 2) AS aov_gmv
+FROM orders_delivered_clean
+WHERE is_post_launch = TRUE
+GROUP BY is_night;
+
+
+-- Q5: On-time % (delivered <= promised minutes) for night and day since launch
+SELECT
+    CASE WHEN is_night THEN 'Night (00-03)' ELSE 'Day (04-23)' END AS window_name,
+    ROUND(100.0 * AVG(CASE WHEN delivered_minutes <= promised_minutes THEN 1.0 ELSE 0.0 END), 2) AS on_time_pct
+FROM orders_delivered_clean
+WHERE is_post_launch = TRUE
+GROUP BY is_night;
+
+
+-- Q6: Contribution margin per order for night and day since launch (22% refund base)
+-- Includes all 16 night-enabled stores x 56 nights x Rs 2,300 = Rs 2,060,800
+WITH ref_by_order AS (
+    SELECT parent_order_id, SUM(refund_gmv) AS refund_gmv
+    FROM orders_refunds_clean
+    GROUP BY parent_order_id
+),
+store_night_spine AS (
+    -- Full calendar spine so zero-order store-nights are never dropped
+    SELECT s.store_id, s.city, d.night_date
+    FROM stores s
+    CROSS JOIN (
+        SELECT CAST(range AS DATE) AS night_date
+        FROM range(DATE '2026-09-28', DATE '2026-11-23', INTERVAL 1 DAY)
+    ) d
+    WHERE s.night_enabled = TRUE
+),
+total_night_fixed AS (
+    SELECT COUNT(*) * 2300.0 AS fixed_cost
+    FROM store_night_spine
+),
+order_cm AS (
+    SELECT
+        o.is_night,
+        0.22 * (o.gmv - o.discount) + o.delivery_fee
+            - o.rider_cost_per_order - 7.0
+            - 0.22 * COALESCE(r.refund_gmv, 0) AS cm1_22
+    FROM orders_delivered_clean o
+    LEFT JOIN ref_by_order r
+        ON o.order_id = r.parent_order_id
+    WHERE o.is_post_launch = TRUE
+)
+SELECT
+    CASE WHEN is_night THEN 'Night (00-03)' ELSE 'Day (04-23)' END AS window_name,
+    COUNT(*) AS orders,
+    ROUND(AVG(cm1_22), 2) AS cm1_per_order,
+    ROUND(CASE WHEN is_night THEN (SELECT fixed_cost FROM total_night_fixed) / COUNT(*) ELSE 0 END, 2) AS fixed_store_per_order,
+    ROUND(AVG(cm1_22) - CASE WHEN is_night THEN (SELECT fixed_cost FROM total_night_fixed) / COUNT(*) ELSE 0 END, 2) AS cm2_per_order
+FROM order_cm
+GROUP BY is_night;
+
+
+-- Q7: City with the most negative contribution margin per night order
+WITH ref_by_order AS (
+    SELECT parent_order_id, SUM(refund_gmv) AS refund_gmv
+    FROM orders_refunds_clean
+    GROUP BY parent_order_id
+),
+city_fixed AS (
+    SELECT
+        s.city,
+        COUNT(*) * 56 * 2300.0 AS fixed_cost_city
+    FROM stores s
+    WHERE s.night_enabled = TRUE
+    GROUP BY s.city
+)
+SELECT
+    o.city_clean,
+    COUNT(*) AS night_orders,
+    ROUND(AVG(0.22 * (o.gmv - o.discount) + o.delivery_fee - o.rider_cost_per_order - 7.0 - 0.22 * COALESCE(r.refund_gmv, 0)), 2) AS cm1_per_order,
+    ROUND(MAX(cf.fixed_cost_city) / COUNT(*), 2) AS fixed_per_order,
+    ROUND(AVG(0.22 * (o.gmv - o.discount) + o.delivery_fee - o.rider_cost_per_order - 7.0 - 0.22 * COALESCE(r.refund_gmv, 0))
+          - MAX(cf.fixed_cost_city) / COUNT(*), 2) AS cm2_per_order
+FROM orders_delivered_clean o
+LEFT JOIN ref_by_order r
+    ON o.order_id = r.parent_order_id
+LEFT JOIN city_fixed cf
+    ON o.city_clean = cf.city
+WHERE o.is_post_launch = TRUE
+  AND o.is_night = TRUE
+GROUP BY o.city_clean
+ORDER BY cm2_per_order ASC;
+
+
+-- Q8: Night repeat rate (% of night customers with >= 2 night orders since launch)
+WITH customer_night_counts AS (
+    SELECT customer_id, COUNT(*) AS night_orders
+    FROM orders_delivered_clean
+    WHERE is_post_launch = TRUE
+      AND is_night = TRUE
+    GROUP BY customer_id
+)
+SELECT
+    COUNT(*) FILTER (WHERE night_orders >= 2) AS repeat_customers,
+    COUNT(*) AS total_night_customers,
+    ROUND(100.0 * COUNT(*) FILTER (WHERE night_orders >= 2) / COUNT(*), 2) AS repeat_rate_pct
+FROM customer_night_counts;
+
+
+-- Q9: Refund rate (refunded GMV as % of gross GMV) for night and day since launch
+WITH ref_by_order AS (
+    SELECT parent_order_id, SUM(refund_gmv) AS refund_gmv
+    FROM orders_refunds_clean
+    GROUP BY parent_order_id
+)
+SELECT
+    CASE WHEN o.is_night THEN 'Night (00-03)' ELSE 'Day (04-23)' END AS window_name,
+    ROUND(SUM(COALESCE(r.refund_gmv, 0)), 2) AS refunded_gmv,
+    ROUND(SUM(o.gmv), 2) AS gross_gmv,
+    ROUND(100.0 * SUM(COALESCE(r.refund_gmv, 0)) / SUM(o.gmv), 2) AS refund_rate_pct
+FROM orders_delivered_clean o
+LEFT JOIN ref_by_order r
+    ON o.order_id = r.parent_order_id
+WHERE o.is_post_launch = TRUE
+GROUP BY o.is_night;
+
+
+-- Q10: Duplicate order rows removed (total raw minus deduped on order_id + status)
+SELECT
+    (SELECT COUNT(*) FROM orders_standardized) - (SELECT COUNT(*) FROM orders_deduped) AS duplicate_rows_removed;
+
+
+-- Q11: Raw rows stamped in UTC
+SELECT COUNT(*) AS raw_utc_rows
+FROM raw_orders
+WHERE source_system = 'legacy_pos';
+
+
+-- Q12: Experiment — night orders per assigned user (Free Delivery vs. Control) & % lift
+WITH user_night_orders AS (
+    SELECT
+        e.customer_id,
+        e.experiment_group,
+        COUNT(o.order_id) AS night_orders
+    FROM experiment_assignment e
+    LEFT JOIN orders_delivered_clean o
+        ON e.customer_id = o.customer_id
+       AND o.is_post_launch = TRUE
+       AND o.is_night = TRUE
+    GROUP BY e.customer_id, e.experiment_group
+),
+arm_means AS (
+    SELECT
+        experiment_group,
+        COUNT(*) AS assigned_users,
+        SUM(night_orders) AS total_night_orders,
+        AVG(night_orders) AS orders_per_user
+    FROM user_night_orders
+    GROUP BY experiment_group
+)
+SELECT
+    *,
+    ROUND(100.0 * (
+        MAX(CASE WHEN experiment_group = 'free_delivery' THEN orders_per_user END) OVER ()
+        - MAX(CASE WHEN experiment_group = 'control' THEN orders_per_user END) OVER ()
+    ) / MAX(CASE WHEN experiment_group = 'control' THEN orders_per_user END) OVER (), 2) AS pct_lift_vs_control
+FROM arm_means;
