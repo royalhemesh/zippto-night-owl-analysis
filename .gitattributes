@@ -1,7 +1,6 @@
-data/raw/
+ziptto_owl_dataset/
 *.zip
-.env
-.venv/
+*.duckdb
+*.duckdb.wal
+.vscode/
 __pycache__/
-.ipynb_checkpoints/
-.DS_Store
