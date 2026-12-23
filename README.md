@@ -1,53 +1,34 @@
-# Zippto Night Owl — Analytics & Free Delivery A/B Test
+# Zippto Night Owl — Unit Economics & Free-Delivery Experiment Analysis
 
-End-to-end SQL + Python (DuckDB) analysis evaluating Zippto's late-night quick-commerce service (00:00–03:59 IST) and the post-launch **Free Delivery A/B test** launched on `2026-09-28`.
-
-## Headline Finding (M4 Experiment Readout)
-
-**Verdict: Do not ship unconditional ₹0 night delivery.**
-
-Free delivery drove real demand with zero operational breakdown, but flat basket sizes meant the waived ₹25 fee flowed straight out of contribution margin across all four cities.
-
-| Metric | Control (`n = 20,902`) | Free Delivery (`n = 21,098`) | Change | Significance |
-| :--- | :---: | :---: | :---: | :--- |
-| SRM Split | 49.77% | 50.23% | — | $\chi^2 = 0.9147,\; p = 0.3389$ (Pass) |
-| Night orders / assigned user | 0.6501 | 0.7467 | **+14.85%** | $t = 6.3914,\; p < 0.0001$ |
-| CM1 / assigned user | ₹38.44 | ₹25.71 | **−₹12.73 (−33.1%)** | $t = -15.4759,\; p < 0.0001$ |
-| Aggregate arm CM1 delta | — | — | **−₹261,129.63** | — |
-| AOV (gross GMV) | ₹474.54 | ₹475.54 | +₹1.00 | Flat |
-| CM1 / night order | ₹59.13 | ₹34.43 | −₹24.70 | Fee waiver |
-| On-time delivery % | 80.26% | 80.36% | +0.10 pp | Held steady |
-| Refund rate (% GMV) | 2.73% | 2.70% | −0.03 pp | Held steady |
-| Daytime orders / user | 3.4213 | 3.4539 | +0.95% | No cannibalization signal* |
-
-*Break-even requirement: **+71.7%** night order volume lift at flat AOV, or **+₹113.64** incremental undiscounted GMV/order (~₹588+ basket) at flat volume.*
-
-Full executive write-up and city-level breakdown: [`docs/cfo_memo.md`](docs/cfo_memo.md).
+End-to-end operational analytics, unit-economics modeling, and Intent-to-Treat (ITT) A/B experiment readout evaluating Zippto's midnight-to-4:00 AM (**00:00–03:59 IST**) delivery program across four Indian metros (**Bengaluru, Mumbai, Gurugram, Hyderabad**).
 
 ---
 
-## Business Rules & Cost Constants
+## Executive Verdict
 
-* **Dataset horizon:** 16 weeks (`2026-08-03` to `2026-11-22`), with post-launch window beginning `2026-09-28 00:00:00` IST (56 nights).
-* **Night window:** IST hours `0, 1, 2, 3` (`00:00–03:59` IST).
-* **Cost assumptions (`cost_sheet.json`):**
-  * Gross margin on goods: **22%** (`0.22`)
-  * Packaging cost: **₹7.00 / order**
-  * Fixed night store cost: **₹2,300 / store / night** across 16 night-enabled stores (56 nights = ₹2,060,800; excluded from M4 CM1 comparison because stores are shared across arms)
-  * Refund base case: **22% of `refund_gmv`** deducted once; rider and packaging costs remain intact.
-* **CM1 formula:** `0.22 * (gmv - discount) + delivery_fee - rider_cost_per_order - 7.0 - 0.22 * refund_gmv`
+Applying our pre-registered Day 1 decision framework (**Continue / Modify / Shut Down** + **Free-Delivery Overlay**):
+
+1. **Night Owl Program (00:00–03:59 IST) — MODIFY (Consolidate Stores, Do Not Shut Down):**  
+   Paid night orders generate healthy variable margin (**+₹59.13 CM1/order**; **+₹45.87** blended), ruling out a shutdown. Losses come from fixed overnight store overhead (**16 night stores × 56 nights × ₹2,300 = ₹2,060,800**), which drags blended Night CM2 to **−₹24.36/order** (`−₹34.44` at 100% refund write-off) and scaled paid-control CM2 to **−₹16.34/order** (`−₹26.47` at 100%).  
+   * **Action:** Keep **Bengaluru** at 4 stores (pending refund-salvage audit), trim **Mumbai** (4 → 3), and pilot **4 → 2 night stores in Hyderabad** for 4 weeks with a 15-minute SLA guardrail before consolidating **Gurugram** (4 → 2).
+2. **Unconditional ₹0 Night Delivery — SUNSET Immediately (Revert to ₹25 Fee):**  
+   Free delivery failed all three pre-registered overlay gates: Night CM1/user dropped **−33.1%**, the All-Hours CM1/user guardrail turned negative, and the headline +14.85% order lift **decayed 87.9% to zero by Week 16**.
 
 ---
 
-## Data Cleaning Pipeline (`sql/m1_clean.sql`)
+## Key Verified Metrics (Post-Launch: Weeks 9–16, `2026-09-28` to `2026-11-22`)
 
-Raw CSVs (`orders.csv`, `stores.csv`, `experiment_assignment.csv`, `cost_rider_by_hour.csv`) stay ignored locally via `.gitignore`. `sql/m1_clean.sql` runs a 5-step DuckDB cleaning workflow:
-
-1. **Timezone normalization:** Converts `legacy_pos` UTC timestamps to `Asia/Kolkata` (IST) while preserving `app` timestamps as IST.
-2. **City standardization:** Maps casing/aliases (`BLR`/`bangalore` → `Bengaluru`, `Bombay` → `Mumbai`, `Gurgaon` → `Gurugram`, `Hyd` → `Hyderabad`).
-3. **Deduplication:** Deduplicates on `(order_id, status)` via `ROW_NUMBER()` after clock and city standardization.
-4. **Delivered orders table (`orders_delivered_clean`):** Drops `CANCELLED` and `is_test = TRUE` rows, derives `is_night` and `is_post_launch` flags, and joins hourly rider cost, store flags, and `experiment_group`.
-5. **Refunds linkage (`orders_refunds_clean`):** Strips `-R` suffixes from `REFUNDED` rows (`is_test = FALSE`) to join back to parent delivered orders.
+| Dimension | Metric | Verified Result |
+| :--- | :--- | :--- |
+| **Data Audit (M1)** | Raw → Clean Delivered / Refunds | `340,249` raw → `3,702` duplicates removed (`1,133` exact + `2,569` non-exact) → **`316,981`** delivered, **`10,005`** refunds (`8,661` cancelled & `900` test excluded; `102,224` UTC rows fixed; `0` pre-launch night orders) |
+| **Night Economics (M2/M3)** | Blended Night CM1 vs. CM2 | CM1 **+₹45.87/order** − Fixed **₹70.23/order** = **CM2 −₹24.36/order** (`−₹34.44` @ 100% refund write-off; all 4 cities blended CM2 negative) |
+| **Scaled Control CM2 (§4.3)** | City-Level Viability (22% Base / 100% Ref.) | **Bengaluru** +₹4.88 / −₹5.80 *(Continue\*)* · **Mumbai** −₹3.71 / −₹14.26 *(Modify)* · **Hyderabad** −₹46.02 / −₹53.75 *(Modify)* · **Gurugram** −₹50.94 / −₹61.65 *(Modify)* |
+| **SLA Reality (Q5)** | Promised vs. Like-for-Like 10-Min On-Time | Promised: Night **80.31%** (15m) vs. Day **66.58%** (10m) · Like-for-like 10m: Night **28.35%** vs. Day **66.58%** |
+| **Experiment Integrity (M4)** | 42,000 Assigned Users (`20,902` Ctl / `21,098` Trt) | SRM $\chi^2 = 0.9147$ ($p = 0.3389$); Weeks 1–8 balance clean (orders $p = 0.8257$, GMV $p = 0.5337$, city mix $p = 0.4925$) |
+| **Primary Metric (M4)** | Night CM1 / Assigned User (ITT) | **₹38.44 → ₹25.71 (−₹12.73, −33.1%)**, $p < 0.0001$, Welch 95% CI `[−₹14.35, −₹11.12]`, 5k bootstrap `[−₹14.30, −₹11.15]` (**−₹261,129.63** arm burn) |
+| **Guardrail (M4)** | All-Hours CM1 / Assigned User (ITT) | **₹362.12 → ₹354.37 (−₹7.75)**, $p = 0.0140$, Welch 95% CI `[−₹13.93, −₹1.57]`, bootstrap `[−₹13.92, −₹1.69]` (daytime orders flat, $p = 0.2752$) |
+| **Demand & Novelty (M4)** | Night Orders / User & Weekly Decay | 8-week lift **0.6501 → 0.7467 (+14.85%**, $p < 0.0001$); conversion flat (**21.18% → 21.53%**, $p = 0.3773$); weekly lift decayed **87.9%** from **+36.57% (Wk 9)** to **−0.03% (Wk 16)** ($p < 0.0001$) |
+| **Basket Distribution** | Control Night GMV Percentiles | Median **₹428.68**, P75 **₹582.42** (`₹570.60` net of discount); only **23.12%** of orders `≥ ₹599` (`36.79% ≥ ₹499`) |
 
 ---
 
@@ -55,41 +36,15 @@ Raw CSVs (`orders.csv`, `stores.csv`, `experiment_assignment.csv`, `cost_rider_b
 
 ```text
 zippto-night-owl-analysis/
+├── README.md
+├── .gitignore
 ├── docs/
-│   └── cfo_memo.md                        # Executive decision memo for CFO
+│   ├── Zippto_Night_Owl_Day1_Findings-v3.docx  # Pre-registered Day 1 spec & decision rules
+│   ├── m1_m2_m3_report.md                      # Reconciled M1 audit, M2 waterfall & M3 12-Q answer table
+│   ├── cfo_memo.md                             # M6: One-page executive decision memo
+│   └── ai-judgment-log.md                      # M7: Continuous AI verification & error log
 ├── sql/
-│   ├── m1_clean.sql                       # 5-step DuckDB cleaning pipeline
-│   └── m3_12_questions.sql                # 12 business & unit-economics queries
-├── m4_experiment_readout.ipynb            # Interactive M4 experiment readout (DuckDB + SciPy)
-├── .gitignore                             # Excludes raw dataset, .duckdb binaries, .vscode
-└── README.md
-```
-
----
-
-## How to Reproduce Locally
-
-1. Place the raw CSV folder at `ziptto_owl_dataset/` inside the repo root (gitignored).
-2. Run `sql/m1_clean.sql` against a persistent DuckDB file so tables survive restarts:
-
-```python
-import duckdb
-
-con = duckdb.connect("zippto.duckdb")
-with open("sql/m1_clean.sql", "r", encoding="utf-8") as f:
-    con.execute(f.read())
-con.close()
-```
-
-3. Run the M4 SRM, ITT volume lift, Welch's t-tests, guardrails, daytime check, and city-level order economics cells in `m4_experiment_readout.ipynb` (requires `duckdb`, `pandas`, `scipy`).
-
----
-
-## Limitations & Planned Improvements
-
-* **City-level ITT limitation:** `experiment_assignment` contains `(customer_id, experiment_group, assigned_at)` with no `city` column, so city slices report raw order-level economics rather than per-assigned-user lift.
-* **Notebook persistence:** In `m4_experiment_readout.ipynb`, calling `db.sql(...)` uses an in-memory DuckDB instance; switching to `con = db.connect("zippto.duckdb")` and adding `CREATE OR REPLACE TABLE` to the cleaning preview cells ensures clean top-to-bottom reproducibility.
-* **Next cleanups:**
-  * Run Welch's t-test on daytime orders/user (`3.4213` vs. `3.4539`).
-  * Extract verified M4 SQL queries from `hemesh.ipynb` into `sql/m4_experiment.sql`.
-  * Run `sql/m3_12_questions.sql` and add verified M1/M3 summary counts to the README.
+│   ├── m1_clean.sql                            # M1: Deterministic DuckDB cleaning pipeline
+│   ├── m3_12_questions.sql                     # M3: 12 business queries (+ 10m SLA & 100% refund sensitivity)
+│   └── m4_experiment_readout.ipynb             # M4: Full ITT readout, CIs, novelty decay & basket percentiles
+└── ziptto_owl_dataset/                         # Synthetic competition CSVs (v1.1, 39.4 MB uncompressed)
