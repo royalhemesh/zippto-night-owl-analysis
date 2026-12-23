@@ -56,12 +56,12 @@ Raw CSVs (`orders.csv`, `stores.csv`, `experiment_assignment.csv`, `cost_rider_b
 ```text
 zippto-night-owl-analysis/
 ├── docs/
-│   └── cfo_memo.md             # Executive decision memo for CFO
+│   └── cfo_memo.md                        # Executive decision memo for CFO
 ├── sql/
-│   ├── m1_clean.sql            # 5-step DuckDB cleaning pipeline
-│   └── m3_12_questions.sql     # 12 business & unit-economics queries
-├── hemesh.ipynb                # Interactive M4 experiment readout (DuckDB + SciPy)
-├── .gitignore                  # Excludes raw dataset, .duckdb binaries, .vscode
+│   ├── m1_clean.sql                       # 5-step DuckDB cleaning pipeline
+│   └── m3_12_questions.sql                # 12 business & unit-economics queries
+├── m4_experiment_readout.ipynb            # Interactive M4 experiment readout (DuckDB + SciPy)
+├── .gitignore                             # Excludes raw dataset, .duckdb binaries, .vscode
 └── README.md
 ```
 
@@ -81,14 +81,14 @@ with open("sql/m1_clean.sql", "r", encoding="utf-8") as f:
 con.close()
 ```
 
-3. Run the M4 SRM, ITT volume lift, Welch's t-tests, guardrails, daytime check, and city-level order economics cells in `hemesh.ipynb` (requires `duckdb`, `pandas`, `scipy`).
+3. Run the M4 SRM, ITT volume lift, Welch's t-tests, guardrails, daytime check, and city-level order economics cells in `m4_experiment_readout.ipynb` (requires `duckdb`, `pandas`, `scipy`).
 
 ---
 
 ## Limitations & Planned Improvements
 
 * **City-level ITT limitation:** `experiment_assignment` contains `(customer_id, experiment_group, assigned_at)` with no `city` column, so city slices report raw order-level economics rather than per-assigned-user lift.
-* **Notebook persistence:** In `hemesh.ipynb`, calling `db.sql(...)` uses an in-memory DuckDB instance; switching to `con = db.connect("zippto.duckdb")` and adding `CREATE OR REPLACE TABLE` to the cleaning preview cells ensures clean top-to-bottom reproducibility.
+* **Notebook persistence:** In `m4_experiment_readout.ipynb`, calling `db.sql(...)` uses an in-memory DuckDB instance; switching to `con = db.connect("zippto.duckdb")` and adding `CREATE OR REPLACE TABLE` to the cleaning preview cells ensures clean top-to-bottom reproducibility.
 * **Next cleanups:**
   * Run Welch's t-test on daytime orders/user (`3.4213` vs. `3.4539`).
   * Extract verified M4 SQL queries from `hemesh.ipynb` into `sql/m4_experiment.sql`.
