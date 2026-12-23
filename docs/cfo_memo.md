@@ -1,54 +1,50 @@
-# CFO Decision Memo: Zippto Night Owl — Free Delivery A/B Test
+# CFO Decision Memo: Zippto Night Owl & Free Delivery
 
 **To:** Chief Financial Officer, Zippto | **From:** Ponthala Hemesh Babu | **Date:** December 23, 2026  
-**Subject:** No-Go on Flat ₹0 Night Delivery — Test Conditional Pricing Instead
+**Recommendation:** **MODIFY** Night Owl (consolidate stores) and **END** ₹0 night delivery immediately.
 
 ---
 
-## Decision
+## The Decision
 
-**Do not ship flat ₹0 night delivery (00:00–03:59 IST) with no minimum order.** Sunset the unconditional free-delivery arm and test a **minimum-order-value (MOV) threshold (~₹599)** or a **partial fee cut (₹10–₹15 off)** instead.
+Applying our pre-agreed **Continue / Modify / Shut Down** framework: **keep Night Owl running, but fix the store footprint—and bring back the ₹25 night delivery fee.**
 
-*Scope note: All figures reflect the post-launch experiment window (`>= 2026-09-28`, 56 nights through `2026-11-22`). Variable margin uses `CM1 = 0.22 × (GMV − Discount) + Delivery Fee − Rider Cost − ₹7.00 − 0.22 × Refund GMV`. Shared fixed night store cost (₹2,300/store/night × 16 stores = ₹2,060,800) is excluded from the arm-to-arm comparison.*
-
----
-
-## Three Pieces of Evidence
-
-1. **The test is valid and drove more orders — but destroyed contribution margin.**  
-   All **42,000** assigned users entered on `2026-09-28` with a clean 50/50 split: **20,902** Control (49.77%) vs. **21,098** Free Delivery (50.23%; SRM χ² = 0.9147, p = 0.3389). Using an Intent-to-Treat `LEFT JOIN` (zero-order users retained), night orders/user rose from **0.6501 to 0.7467 (+14.85%**; Welch t = 6.3914, p < 0.0001). Yet CM1/user dropped from **₹38.44 to ₹25.71 (−₹12.73, −33.1%**; t = −15.4759, p < 0.0001), burning **₹261,129.63** across the treatment arm during the window.
-
-2. **Flat basket sizes turned the waived ₹25 fee into pure leakage, while ops held steady.**  
-   AOV barely moved (**₹474.54 → ₹475.54**), discounts stayed flat (**₹10.97 → ₹10.73**), night rider cost stayed at **₹58.00**, on-time delivery held (**80.26% → 80.36%**), and refund rate held (**2.73% → 2.70%**). CM1/order fell **₹24.70** (**₹59.13 → ₹34.43**, −41.8%) — tracking the waived **₹25.00** delivery fee given away on every order, including organic demand. At flat AOV, breaking even requires **+71.7%** more night orders (nearly 5× the observed lift); at flat volume and 22% goods margin, it requires **+₹113.64** in extra undiscounted GMV/order (~**₹588+** basket).
-
-3. **Every city lost money, with no clear daytime cannibalization signal.**  
-   Order-level night economics deteriorated across all four cities, leaving none close to break-even. Daytime orders/user moved from **3.4213 to 3.4539 (+0.95%)** and total orders/user from **4.0714 to 4.2006 (+3.17%)**, suggesting incremental night demand rather than shifted late-evening orders.
-
-   | City | Night Orders (Ctl → Trt) | Raw Change | AOV (Ctl → Trt) | CM1/Order (Ctl → Trt) | Break-Even Lift | Est. Arm Diff* |
-   | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-   | Bengaluru | 4,731 → 5,339 | +12.85% | ₹473.65 → ₹480.58 | ₹58.82 → ₹35.53 (−₹23.29) | +65.6% | ~−₹88.6k |
-   | Gurugram | 2,385 → 2,854 | +19.66% | ₹470.52 → ₹472.12 | ₹58.06 → ₹33.82 (−₹24.24) | +71.7% | ~−₹42.0k |
-   | Hyderabad | 2,406 → 2,655 | +10.35% | ₹480.80 → ₹475.86 | ₹61.10 → ₹34.46 (−₹26.64) | +77.3% | ~−₹55.5k |
-   | Mumbai | 4,067 → 4,906 | +20.63% | ₹474.24 → ₹471.86 | ₹58.96 → ₹33.57 (−₹25.39) | +75.6% | ~−₹75.1k |
-
-   *\*Approximated from `night_orders × rounded CM1/order` (~−₹261.1k total vs. exact −₹261,129.63). Raw order change overall is +15.93% vs. +14.85% user-normalized.*
+1. **Night Owl Program (12 AM – 4 AM): MODIFY, do not shut down.** Every paid night order makes healthy money before rent (~₹59/order), so the business model isn't broken. What's bleeding cash is keeping **16 dark stores** open overnight (**₹20.6 lakh** in fixed store costs over 8 weeks) when two cities have half the order volume. Keep **Bengaluru** at 4 stores, trim **Mumbai** (4 → 3), and consolidate **Hyderabad & Gurugram** (4 → 2 each).
+2. **Free Night Delivery: STOP.** Waiving the ₹25 fee lost **₹2.61 lakh** in 8 weeks, dragged down full-day profit per customer, failed to attract new night shoppers, and saw its order boost fade to **zero by Week 16**.
 
 ---
 
-## Risks
+## Three Facts That Settle the Debate
 
-* **Business risks of this decision**
-  * **Giving back demand:** Ending ₹0 delivery likely forfeits the **+14.85%** incremental night orders (2,165 raw extra orders in the treatment arm during the window).
-  * **Competitive pressure & churn:** If rival apps subsidize unconditional ₹0 overnight delivery in the same metros, price-sensitive night customers may defect.
-  * **Unmeasured retention upside:** A 56-night window cannot fully capture long-term habit or LTV gains — though funding habit formation at **−₹24.70/order** is unlikely to pay back without major repeat-rate lift.
-  * **MOV friction:** A ~₹599 floor risks cart abandonment among small-basket impulse buyers, shifting the drop-off from margin to conversion.
-* **Data & scope limits**
-  * **No `city` in `experiment_assignment`:** City cuts reflect raw order-level economics rather than per-assigned-user ITT lift.
-  * **Pending daytime t-test:** The +0.95% daytime bump has not yet been tested with Welch's t-test, so treat cannibalization as directionally absent rather than statistically proven.
-  * **No platform-wide extrapolation:** Do not annualize **−₹261,129.63** without confirming total customer count outside the 42,000 assigned cohort and adjusting for novelty decay.
+### 1. Night delivery loses money after store costs—because stores are half-empty, not because orders are unprofitable
+Across all 29,343 night orders since launch, Zippto earns **+₹45.87/order** after rider, packaging, and refund costs—but **₹70.23/order** in overnight store overhead drags net night profit to **−₹24.36/order** (every city is negative on a blended basis). Looking strictly at **paid orders** (scaled to full customer volume so store costs aren't double-counted), the gap is purely store density:
+
+| City (4 Night Stores Each) | Paid Margin / Order (Before Store Cost) | Store Cost / Order (At Paid Volume) | Net Night Profit / Order (Base) | Net Profit If Refunds Are 100% Loss | Action |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Bengaluru** | +₹58.82 | ₹53.93 | **+₹4.88** | −₹5.80 | **Continue*** |
+| **Mumbai** | +₹58.96 | ₹62.67 | **−₹3.71** | −₹14.26 | **Modify** (4 → 3 stores) |
+| **Hyderabad** | +₹61.10 | ₹107.12 | **−₹46.02** | −₹53.75 | **Modify** (4 → 2 stores) |
+| **Gurugram** | +₹58.06 | ₹109.00 | **−₹50.94** | −₹61.65 | **Modify** (4 → 2 stores) |
+| **Overall (16 Stores)** | **+₹59.13** | **₹75.47** | **−₹16.34** | **−₹26.47** | **Modify** |
+
+*\*Bengaluru breaks even if refunded items cost us only our 22% margin, but turns negative if spoiled/refunded goods are a 100% write-off.*
+
+### 2. Free delivery lost money both at night and across the full 24-hour day
+In our 8-week test across 42,000 customers, basket sizes barely moved (₹475 vs. ₹476), so waiving the ₹25 delivery fee came straight out of per-order profit (**₹59.13 → ₹34.43**).
+* **Night profit per customer** fell **33%** (**₹38.44 → ₹25.71**, down **₹12.73**; 95% confidence range: −₹14.35 to −₹11.12), dropping in all four cities and burning **₹2.61 lakh** in the free-delivery group.
+* **Total 24-hour profit per customer** also fell (**₹362.12 → ₹354.37**, down **₹7.75**; 95% confidence range: −₹13.93 to −₹1.57). Daytime ordering did not grow enough to pay back the night subsidy.
+
+### 3. Growth's "habit formation" lift vanished within 8 weeks—and an MOV promo won't fix it
+Over 8 weeks, free-delivery users placed **+14.85%** more night orders, but **didn't bring in new night buyers** (21.5% vs. 21.2% tried night delivery—statistically flat). Worse, the extra orders were pure launch-week hype: weekly lift dropped **88%**, from **+37% in Week 9** down to **0% in Week 16** (failing our novelty check).  
+Adding a minimum-order threshold isn't a silver bullet either: covering a ₹25 waiver needs ~**₹588+** baskets, yet half of paid night orders sit below **₹429** and only **23%** reach ₹599+. Cutting excess overnight store burn fixes far more than another promo.
 
 ---
 
-## Next Step
+## Key Risks & Next Step
 
-Run a follow-up A/B test comparing **control (₹25 fee)** against **(a) ₹0 delivery at ≥₹599 MOV** (reduced fee below threshold) and **(b) a flat ₹10–₹15 fee cut**, logging `city` directly inside `experiment_assignment` at randomization so per-city ITT lift and significance can be read cleanly.
+* **Delivery speed when cutting stores:** Night looks faster than Day (**80% vs. 67% on-time**) only because Night promises **15 minutes** while Day promises **10 minutes**—on a 10-minute clock, Night is just **28%**. Closing 2 of 4 night stores in Hyderabad and Gurugram stretches rider distances and risks missing the 15-minute promise. **Pilot 4 → 2 stores in Hyderabad first for 4 weeks** with a strict 15-minute SLA stop-loss before rolling out to Gurugram and Mumbai.
+* **Refund write-off check:** Night refunds run higher than Day (**2.7% vs. 1.8%**). Finance should verify actual salvage value on night refunds before keeping all 4 Bengaluru stores open.
+* **Low churn risk from ending ₹0 delivery:** Because the promo's lift had already faded to zero by Week 16, turning off ₹0 delivery risks very little organic demand—though competitor promos could still pull price-sensitive users. Note that this test measured *free delivery*, not *shutting down night access*.
+
+---
+*Audit note: Randomization passed all pre-launch balance and 50/50 split checks (0 pre-launch night orders; city, order, and GMV balance all p > 0.49). Primary night profit, all-hours profit guardrail, and novelty decay are all statistically significant at α = 0.05 (confirmed via Welch t-tests and 5,000-resample bootstrap CIs in `sql/m4_experiment_readout.ipynb`).*
