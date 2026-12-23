@@ -1,99 +1,83 @@
-# AI Judgment Log — Zippto Owl Analytics
+# AI Judgment Log — Zippto Night Owl Analytics (M7)
 
-A running log of where AI-generated assumptions, queries, or interpretations fell short, and how manual data verification and domain judgment corrected them.
-
----
-
-## Day 1 — Project Setup & Initial Data Exploration
-
-### 1. Raw Dataset Hygiene & Repository Boundaries
-
-* **AI Suggestion / Default Behavior:** Suggested loading and committing data files directly into the workspace without strict boundaries.
-* **What We Caught:** Raw CSVs, zip archives (`ziptto_owl_dataset.zip`), and local binary databases (`*.duckdb`) should never be tracked in Git.
-* **Action Taken:** Added raw data directories, zip files, and `*.duckdb` / `*.duckdb.wal` to `.gitignore` so only reproducible SQL scripts and documentation are version-controlled.
-
-### 2. Timestamp & City Normalization Assumptions
-
-* **AI Suggestion / Default Behavior:** Treated raw timestamps as local time and assumed city names were clean categorical values.
-* **What We Caught:** Raw timestamps are stored in UTC and must be converted to IST (`UTC+05:30`) for accurate Indian business-hour and daily cohort analysis. City names also contained inconsistent spellings/casing.
-* **Action Taken:** Built explicit UTC→IST conversion and standardized city spelling mappings into Step 1 and Step 2 of `sql/m1_clean.sql`.
+A running audit of where AI-generated assumptions, queries, or drafts fell short—and how direct data inspection, SQL/Python verification, and pre-registered rules corrected them. Every claim below maps directly to committed code in `sql/` and `docs/`.
 
 ---
 
-## Day 2 — Cleaning Pipeline (M1) & 12-Question Business SQL (M3)
+## Day 1 — Project Setup, Governance & Schema Profiling (2026-12-21)
 
-### 1. Refund Order ID `-R` Suffix
+### 1. Repository Boundaries & Synthetic Dataset Transparency
+* **Initial AI Behavior:** Suggested dumping all workspace files—including raw archives and local database binaries—into Git, and later generated conflicting boilerplate claiming the dataset folder was excluded via `.gitignore` while it remained tracked on `main`.
+* **What We Caught:** Binary artifacts (`*.duckdb`, `*.duckdb.wal`) and compressed archives (`*.zip`) bloat Git history and break portability. Meanwhile, `ziptto_owl_dataset/` (39.4 MB uncompressed) is a synthetic competition dataset needed by both local notebooks and Streamlit Community Cloud, and a stray copy (`docs/sql_for_data_cleaning.sql`) with hardcoded `D:/` paths had slipped into `docs/`.
+* **Action Taken:** Deleted `docs/sql_for_data_cleaning.sql`, narrowed `.gitignore` to strictly ignore `*.zip`, `*.duckdb`, `*.duckdb.wal`, and Python/Jupyter cache artifacts, and documented openly in `README.md` that the synthetic CSVs stay tracked (retaining the upstream `ziptto` folder spelling as shipped in `ziptto_owl_dataset.zip`).
 
-* **AI Suggestion / Default Behavior:** Attempted to join delivered orders and refund rows directly on `order_id`.
-* **What We Caught:** Refund records carry an `-R` suffix on their `order_id`, causing naive joins to drop matches and undercount linked refunds.
-* **Action Taken:** Stripped/normalized the `-R` suffix when linking refund records back to parent orders in the cleaning and analysis queries.
+### 2. Mixed UTC / IST Timestamps & City Spellings
+* **Initial AI Behavior:** Treated raw `orders.csv` timestamps uniformly as local IST time and assumed city labels were clean categorical values.
+* **What We Caught:** Timestamps are mixed by `source_system`—specifically, **102,224** raw `legacy_pos` rows are stamped in UTC while `app` rows are already in IST. Converting `legacy_pos` from UTC to IST *before* applying the `2026-09-28 00:00 IST` launch cutoff and `00:00–03:59 IST` night bucket is mandatory; after proper conversion, pre-launch night orders drop to exactly **0** (confirming zero timezone leakage). Raw city labels also contained **102,359** non-canonical spellings/casings (`BLR`, `Bangalore`, `bengaluru`, `Gurgaon`, `Bombay`, etc.).
+* **Action Taken:** Built explicit `source_system`-gated UTC→IST conversion and canonical city mapping into `sql/m1_clean.sql` before any downstream filtering or aggregation.
 
-### 2. 6-Hour Refund Lag
+---
 
-* **AI Suggestion / Default Behavior:** Grouped orders and refunds strictly by the same calendar date/hour without accounting for processing delay.
-* **What We Caught:** Refunds exhibit a \~6-hour lag after delivery, meaning late-night orders often have refunds timestamped on the following calendar day.
-* **Action Taken:** Accounted for the 6-hour lag when evaluating refund rates and cohorts so late-evening orders are not misattributed.
+## Day 2 — Cleaning Pipeline (M1) & 12-Question SQL (M3) (2026-12-22)
 
-### 3. 2,569 Non-Exact Duplicate Rows
+### 1. Refund `-R` Suffix & 6-Hour Refund Timestamp Lag
+* **Initial AI Behavior:** Joined delivered and refunded rows directly on `order_id` and grouped refunds by their own raw timestamp.
+* **What We Caught:** Refund rows carry an `-R` suffix on `order_id` (breaking naive joins) and arrive with a ~6-hour processing lag, pushing refunds for late-night orders onto the next calendar morning or day window.
+* **Action Taken:** Stripped the `-R` suffix into `parent_order_id` in `orders_refunds_clean` (`sql/m1_clean.sql`) and linked every refund back to `orders_delivered_clean` on `order_id = parent_order_id` (`sql/m3_12_questions.sql`). Because each refund inherits its parent order's city, post-launch flag, and Night/Day window, the 6-hour timestamp lag is resolved structurally without shifting timestamps.
 
-* **AI Suggestion / Default Behavior:** Used `SELECT DISTINCT *` to deduplicate the raw orders table.
-* **What We Caught:** `SELECT DISTINCT *` missed **2,569 non-exact duplicates**—rows sharing the same `(order_id, status)` key but differing in secondary columns.
-* **Action Taken:** Replaced full-row deduplication with deterministic deduplication keyed on `(order_id, status)` in `sql/m1_clean.sql`.
+### 2. 2,569 Non-Exact Duplicate Rows Missed by `SELECT DISTINCT *`
+* **Initial AI Behavior:** Used `SELECT DISTINCT *` to deduplicate `raw_orders`.
+* **What We Caught:** Full-row deduplication only removed **1,133** exact duplicates, leaving behind **2,569** non-exact duplicates sharing the same `(order_id, status)` key with differing secondary fields (**3,702** total duplicate rows).
+* **Action Taken:** Replaced `SELECT DISTINCT *` with deterministic `(order_id, status)` deduplication in `sql/m1_clean.sql` (preserving distinct `DELIVERED` and `REFUNDED` statuses) and documented the exact vs. non-exact split directly in Q10 of `sql/m3_12_questions.sql`.
 
-### 4. Undocumented `CANCELLED` Rows & Test Orders
+### 3. Undocumented `CANCELLED` Rows & Test Orders
+* **Initial AI Behavior:** Treated all non-refunded rows as delivered customer orders.
+* **What We Caught:** Post-deduplication (`336,547` rows) contained **8,661** non-test `CANCELLED` rows and **900** test rows (`870` delivered + `30` cancelled; `0` refunded), which would silently inflate volume and distort AOV, SLA, and margin denominators.
+* **Action Taken:** Filtered out test and `CANCELLED` rows and split the pipeline into two reconciled tables: `orders_delivered_clean` (**316,981** rows) and `orders_refunds_clean` (**10,005** rows).
 
-* **AI Suggestion / Default Behavior:** Assumed all non-refund rows represented valid delivered orders.
-* **What We Caught:** The dataset contained undocumented `CANCELLED` status rows alongside test orders, which would have silently inflated delivery volume and distorted on-time and refund KPIs.
-* **Action Taken:** Explicitly filtered out test orders and `CANCELLED` rows, splitting the cleaned output into two verified tables:
-  * `orders_delivered_clean`: **316,981** rows
-  * `orders_refunds_clean`: **10,005** rows
+### 4. The 15-Minute vs. 10-Minute On-Time SLA Illusion
+* **Initial AI Behavior:** Reported Q5 on-time delivery strictly against `promised_minutes`, framing Night (**80.31%**) as outperforming Day (**66.58%**).
+* **What We Caught:** Night carries a **15-minute** SLA promise while Day carries Zippto's core **10-minute** promise—so the comparison is not like-for-like. Evaluated on a uniform 10-minute clock, Night on-time performance drops to **28.35%**.
+* **Action Taken:** Updated Q5 in `sql/m3_12_questions.sql` to return `avg_promised_minutes`, `on_time_promised_pct`, and `on_time_10m_pct` side by side, and flagged the 10-minute reality as an operational risk under store consolidation in `docs/cfo_memo.md`.
 
-### 5. Bengaluru Spoilage / Refund Rate Flip (22% vs. 100%)
+### 5. Refund-Cost Margin Sensitivity (22% Base vs. 100% Write-Off Flip in Bengaluru)
+* **Initial AI Behavior:** Modeled refunds solely as a 22% goods-margin reversal (and an earlier log draft misstated this sensitivity as a "spoilage denominator flip" without implementing it in SQL).
+* **What We Caught:** If refunded night groceries cannot be resold (100% COGS/spoilage write-off rather than 22% margin loss), blended Night CM2 worsens from **−₹24.36** to **−₹34.44/order**. Under the Section 4.3 control-arm scaled cut, **Bengaluru flips sign** from **+₹4.88 (Continue)** at 22% refund cost to **−₹5.80 (Modify)** at 100%.
+* **Action Taken:** Added `cm2_per_order_100` alongside `cm2_per_order_22` directly in Q6 and Q7 of `sql/m3_12_questions.sql` and in the Section 4.3 decision table in `sql/m4_experiment_readout.ipynb`, `docs/m1_m2_m3_report.md`, and `docs/cfo_memo.md`.
 
-* **AI Suggestion / Default Behavior:** Reported an overall refund/spoilage figure for Bengaluru without checking the denominator or segment breakdown.
-* **What We Caught:** Depending on whether the metric is scoped to all delivered orders vs. the specific affected/refunded cohort, Bengaluru's figure flips dramatically from **22%** to **100%**.
-* **Action Taken:** Documented the exact denominator and cohort definition in `sql/m3_12_questions.sql` so stakeholders don't misread a conditional rate as a city-wide rate.
+---
 
-### 6. The 15-Minute vs. 10-Minute On-Time Illusion
+## Day 3 — Experiment Readout (M4), Pre-Registered Rule Audit & Repo Reconciliation (2026-12-23)
 
-* **AI Suggestion / Default Behavior:** Evaluated "on-time delivery" using a 15-minute threshold, which made SLA performance look healthy.
-* **What We Caught:** Switching to the actual 10-minute quick-commerce promise exposes a major drop in true on-time performance—the 15-minute window masked systemic late deliveries.
-* **Action Taken:** Explicitly separated and reported both the 10-minute and 15-minute SLA benchmarks in the Q1–Q12 analysis so the gap is visible.
+### 1. Notebook Persistence, Execution Order & Local Timezone Caveat
+* **Initial AI Behavior:** Early exploration ran in an in-memory notebook (`hemesh.ipynb`) with hardcoded `D:/` paths, `SELECT`-only preview cells that never materialized intermediate tables, and out-of-order dependencies.
+* **What We Caught:** Restarting the kernel broke the entire notebook. Additionally, DuckDB's `read_csv_auto` inferred `TIMESTAMPTZ` using the local laptop's `+05:30` IST offset—valid locally, but a portability risk if `CAST(created_at AS TIMESTAMP)` runs on a UTC cloud container.
+* **Action Taken:** Rebuilt the analysis cleanly as `sql/m4_experiment_readout.ipynb` using relative paths (`../ziptto_owl_dataset/`), ordered `CREATE OR REPLACE TABLE` statements, and explicit UTC-portability documentation.
 
+### 2. SRM Verification & Intent-to-Treat (`LEFT JOIN`) Discipline
+* **Initial AI Behavior:** Initial template used placeholder `0`/`0` SRM counts and suggested an `INNER JOIN` between `experiment_assignment` and `orders_delivered_clean` ("to keep only active night users").
+* **What We Caught:** Dropping zero-order users breaks Intent-to-Treat (ITT) and introduces severe selection bias—and placing `is_post_launch` or `is_night` inside `WHERE` silently converts a `LEFT JOIN` back into an `INNER JOIN`.
+* **Action Taken:** Pulled exact counts straight from `experiment_assignment` (**20,902** Control / **21,098** Free Delivery; SRM χ² = 0.9147, p = 0.3389) and kept all **42,000** assigned users via `LEFT JOIN` with post-launch/night filters inside the `ON` clause (verified against Weeks 1–8 pre-launch balance: orders/user p = 0.8257, GMV/user p = 0.5337).
 
-## Day 3 — 2026-12-23 (M4 Experiment Readout, Docs & Repo Audit)
+### 3. Overlooked `customers.csv` Table Blocking Per-City ITT
+* **Initial AI Behavior:** Concluded that per-city ITT lift and city-mix balance were impossible because `DESCRIBE experiment_assignment` showed no `city` column.
+* **What We Caught:** `customers.csv` was sitting untouched in `ziptto_owl_dataset/` with a **100% 1-to-1 match (`42,000 / 42,000`)** and canonical `city` labels (`Bengaluru 14,374`, `Mumbai 12,641`, `Gurugram 7,527`, `Hyderabad 7,458`).
+* **Action Taken:** Joined `customers.csv` in `sql/m4_experiment_readout.ipynb`, verifying city-mix randomization balance (χ² = 2.4062, p = 0.4925) and true per-city ITT: all four cities experienced statistically significant Night CM1/user declines (−₹10.58 to −₹14.85, all p < 0.0001), while Hyderabad's order lift (+10.47%) was not even significant at α = 0.05 (p = 0.0558).
 
-* **Notebook persistence & cleaning order (`hemesh.ipynb`)**
-  * **Initial:** Recovery plan assumed only the local `zippto.duckdb` file was missing and pointed to running `sql/m1_clean.sql`.
-  * **Catch:** Inspecting `hemesh.ipynb` showed `db.sql(...)` ran in memory (dropped on kernel restart), three cleaning cells (`orders_standardized`, `orders_deduped`, `orders_refunds_clean`) were `SELECT`-only previews, `orders_delivered_clean` appeared before `orders_deduped`, and CSV paths were hardcoded to `D:/github/...`.
-  * **Resolution:** Rebuilt the notebook as `m4_experiment_readout.ipynb` (20 cells: 7 Markdown headings, 13 code cells) with relative `ziptto_owl_dataset/` paths, `CREATE OR REPLACE TABLE` statements in dependency order, and the duplicate preview cell removed. Static JSON, Python AST, and SQL dependency-order checks passed; local **Restart → Run All** is still pending because DuckDB was unavailable in the sandbox.
+### 4. Tunnel Vision on M4 — Missing the Macro Night CM2 Finding & Pre-Registered Rule
+* **Initial AI Behavior:** First draft of `docs/cfo_memo.md` answered only *"should delivery be free?"*, skipped the bigger P&L finding that Night Owl itself loses money after fixed store costs (blended CM2 **−₹24.36**, scaled control CM2 **−₹16.34**), ignored the pre-registered Day 1 Continue / Modify / Shut Down rules (Section 4.3), and wrote *"Every city lost money"* directly above a table of positive CM1/order numbers (`~₹34`).
+* **What We Caught:** An executive or evaluator reading that draft would see a contradiction between the prose and the table—and wonder why the Day 1 decision rules were never applied.
+* **Action Taken:** Rewrote `docs/cfo_memo.md` around Section 4.3: **MODIFY** Night Owl via store consolidation (keeping Bengaluru at 4 stores pending refund audit, trimming Mumbai 4→3 and Hyderabad/Gurugram 4→2) and **SUNSET** ₹0 night delivery, separating positive paid CM1 (`+₹58–₹61`) cleanly from negative CM2 after store overhead.
 
-* **Local-timezone parsing quirk**
-  * **Initial:** `read_csv_auto` appeared to normalize `legacy_pos` UTC timestamps cleanly.
-  * **Catch:** Cell output showed `created_at` auto-parsed as `TIMESTAMPTZ` using the laptop's `+05:30` (IST) offset for both source systems. Local results held (6-hour refund lag `13:52:18 → 19:52:18`), but `CAST(created_at AS TIMESTAMP)` on `app` rows could shift by 5.5 hours on a machine set to UTC.
-  * **Resolution:** Documented as a portability caveat before sharing or rerunning the notebook in a UTC environment.
+### 5. 8-Week Averages Masking an 87.9% Novelty Collapse & All-Hours Guardrail Failure
+* **Initial AI Behavior:** Early M4 drafts highlighted the 8-week average **+14.85%** night order lift (`0.6501 → 0.7467`), omitted the All-Hours CM1 guardrail and night conversion test, and speculated that ending free delivery might sacrifice sustained demand.
+* **What We Caught:** Running the full Section 7.1 protocol exposed three decisive failures of the free-delivery overlay:
+  1. **Primary metric failed:** Night CM1/user fell **−₹12.73 (−33.1%)** (`₹38.44 → ₹25.71`, Welch t = −15.48, p < 0.0001; Welch 95% CI `[−₹14.35, −₹11.12]`, 5,000-resample bootstrap `[−₹14.30, −₹11.15]`, burning **−₹261,129.63** across the treatment arm).
+  2. **All-Hours guardrail failed:** Total 24-hour CM1/user fell **−₹7.75** (`₹362.12 → ₹354.37`, t = −2.46, p = 0.0140; bootstrap CI `[−₹13.92, −₹1.69]`), with flat daytime orders/user (`3.4213 → 3.4539`, p = 0.2752).
+  3. **Novelty collapsed to zero:** Night conversion never moved (`21.18% → 21.53%`, p = 0.3773), and weekly order lift fell **87.9%** from **+36.57% in Week 9** down to **−0.03% in Week 16** (early-vs-late t = −7.63, p < 0.0001; linear slope −0.00337/wk, p = 0.0018)—tripping both Section 7.1 novelty flags.
+* **Action Taken:** Integrated all three failed gates into `docs/cfo_memo.md` and `sql/m4_experiment_readout.ipynb`, shifting the narrative from "giving back demand" to "turning off a spent subsidy."
 
-* **Step 1 SRM check — unverified confirmation & `0/0` template**
-  * **Initial:** Verbal confirmation stated both arms had unique values without row counts, and the first SciPy run used `0`/`0` placeholders (`p-value: nan`).
-  * **Catch:** Declined to assume or fabricate counts from verbal confirmation alone; hardcoded placeholders bypassed the actual DuckDB table.
-  * **Resolution:** Pulled `COUNT(*)` straight from `experiment_assignment` into `scipy.stats.chisquare`, confirming `total_rows == unique_users` in both arms and verifying SRM pass: Control **20,902 (49.77%)** vs. Free Delivery **21,098 (50.23%)** (χ² = 0.9147, p = 0.3389).
-
-* **Step 2 volume lift — `INNER JOIN` trap**
-  * **Initial:** Proposed an `INNER JOIN` ("to display only the users we need").
-  * **Catch:** Dropping zero-order users introduces selection bias and breaks Intent-to-Treat (ITT), which can distort or flip per-user lift. Putting `is_post_launch` and `is_night` inside `WHERE` also silently turns a `LEFT JOIN` back into an `INNER JOIN`.
-  * **Resolution:** Used a `LEFT JOIN` from all 42,000 assigned users with both filters inside the `ON` clause. Sample sizes stayed locked at `n = 20,902` and `n = 21,098`; night orders/user rose `0.6501 → 0.7467` (**+14.85%**, Welch `t = 6.3914`, `p < 0.0001`).
-
-* **Step 3–4 CM1 driver & AOV hypothesis**
-  * **Initial:** Initial intuition blamed a "processing fee" and expected AOV to rise under free delivery, while the AI counter-hypothesis predicted AOV would fall (small-basket effect).
-  * **Catch:** Both AOV guesses missed, and "processing fee" mislabeled the real unit-economics lines (waived ₹25.00 delivery fee, ₹58.00 night rider cost, ₹7.00 packaging; shared ₹2,300/store/night fixed cost excluded from arm-to-arm CM1).
-  * **Resolution:** Verified directly in DuckDB: AOV stayed nearly flat (`₹474.54 → ₹475.54`), discounts flat (`₹10.97 → ₹10.73`), rider cost flat (`₹58.00`), on-time % (`80.26% → 80.36%`) and refund rate (`2.73% → 2.70%`) steady, and CM1/order fell **₹24.70** (`₹59.13 → ₹34.43`)—matching the waived ₹25.00 delivery fee. CM1/user dropped `₹38.44 → ₹25.71` (**−₹12.73**, **−33.1%**, Welch `t = -15.4759`, `p < 0.0001`), burning **₹261,129.63** across the treatment arm.
-
-* **Step 5 city split — missing `city` column in assignment table**
-  * **Initial:** Planned to compute per-assigned-user ITT lift by city.
-  * **Catch:** `DESCRIBE experiment_assignment` returned only `customer_id`, `experiment_group`, and `assigned_at`—no `city` column. Grouping `orders_delivered_clean` by `city_clean` for orders/user would have silently reintroduced the `INNER JOIN` trap.
-  * **Resolution:** Restricted city cuts to **order-level unit economics** (`night_orders`, `aov_gmv`, `cm1_per_order`), verified uniform `2026-09-28` assignment dates across both arms, and explicitly labeled raw order changes (`+10.35%` to `+20.63%`, `+15.93%` raw overall vs. `+14.85%` user-normalized) and estimated arm CM1 sums (`~−₹261.1k` vs. exact `−₹261,129.63`).
-
-* **Documentation honesty & scope discipline (`docs/cfo_memo.md`, `README.md`)**
-  * **Initial:** Shortcut options included reusing un-rerun M1/M3 row counts from earlier notes, annualizing treatment-arm burn, or calling the daytime change "statistically insignificant."
-  * **Catch:** None of those claims were verified in today's session outputs—daytime `+0.95%` (`3.4213 → 3.4539`) had no Welch t-test yet, total platform users outside the 42,000 experiment cohort were unconfirmed, and M1/M3 SQL files were not rerun today.
-  * **Resolution:** Omitted un-rerun M1/M3 counts, flagged the daytime t-test as pending, scoped `−₹261,129.63` strictly to the post-launch treatment arm, and anchored the No-Go verdict on break-even math (**+71.7%** volume lift at flat AOV, or **+₹113.64** incremental undiscounted GMV/order at 22% goods margin for a `~₹588+` basket).
+### 6. Unbacked ₹599 MOV Recommendation
+* **Initial AI Behavior:** Recommended testing a **~₹599 MOV** based solely on average break-even math (`+₹113.64` extra undiscounted GMV at 22% margin → `~₹588+` basket), without checking how many orders actually reach that threshold.
+* **What We Caught:** Profiling control night baskets showed a median GMV of **₹428.68**, P75 of **₹582.42** (`₹570.60` net of discount), and only **23.12%** of orders `≥ ₹599` (`29.27% ≥ ₹550`, `36.79% ≥ ₹499`).
+* **Action Taken:** Demoted MOV waivers to a secondary lever and anchored the CFO recommendation on overnight store consolidation, where the actual fixed-cost leak sits.
