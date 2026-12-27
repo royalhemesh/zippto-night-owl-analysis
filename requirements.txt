@@ -1,4 +1,4 @@
 streamlit>=1.49
 duckdb
 pandas
-altair
+altair>=5.0
