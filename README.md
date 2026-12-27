@@ -2,7 +2,7 @@
 
 **Keep night delivery, cut spare night stores, and charge the delivery fee again.**
 
-[Live dashboard](https://zippto-night-owl-analysis-4qcbluatrba2rzef4s5tqh.streamlit.app/) · [CFO memo](docs/cfo_memo.md) · [Full report](docs/Zippto Night Owl  Executive & Technical Report.pdf)
+[Live dashboard](https://zippto-night-owl-analysis-4qcbluatrba2rzef4s5tqh.streamlit.app/) · [CFO memo](docs/cfo_memo.md) · [Full report](docs/Zippto_Night_Owl_Executive_&_Technical_Report.pdf)
 
 ## The question
 
