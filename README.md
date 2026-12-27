@@ -1,50 +1,70 @@
-# Zippto Night Owl — Unit Economics & Free-Delivery Experiment Analysis
+# Zippto Night Owl: should midnight delivery continue?
 
-End-to-end operational analytics, unit-economics modeling, and Intent-to-Treat (ITT) A/B experiment readout evaluating Zippto's midnight-to-4:00 AM (**00:00–03:59 IST**) delivery program across four Indian metros (**Bengaluru, Mumbai, Gurugram, Hyderabad**).
+**Keep night delivery, cut spare night stores, and charge the delivery fee again.**
 
----
+[Live dashboard](https://zippto-night-owl-analysis-4qcbluatrba2rzef4s5tqh.streamlit.app/) · [CFO memo](docs/cfo_memo.md) · [Full report](docs/m1_m2_m3_report.md)
 
-## Executive Verdict
+## The question
 
-Applying our pre-registered Day 1 decision framework (**Continue / Modify / Shut Down** + **Free-Delivery Overlay**):
+Zippto, a quick-commerce grocery app, added midnight to 4 AM delivery in four cities and waived the delivery fee for half its users. Should night delivery continue, change, or stop?
 
-1. **Night Owl Program (00:00–03:59 IST) — MODIFY (Consolidate Stores, Do Not Shut Down):**  
-   Paid night orders generate healthy variable margin (**+₹59.13 CM1/order**; **+₹45.87** blended), ruling out a shutdown. Losses come from fixed overnight store overhead (**16 night stores × 56 nights × ₹2,300 = ₹2,060,800**), which drags blended Night CM2 to **−₹24.36/order** (`−₹34.44` at 100% refund write-off) and scaled paid-control CM2 to **−₹16.34/order** (`−₹26.47` at 100%).  
-   * **Action:** Keep **Bengaluru** at 4 stores (pending refund-salvage audit), trim **Mumbai** (4 → 3), and pilot **4 → 2 night stores in Hyderabad** for 4 weeks with a 15-minute SLA guardrail before consolidating **Gurugram** (4 → 2).
-2. **Unconditional ₹0 Night Delivery — SUNSET Immediately (Revert to ₹25 Fee):**  
-   Free delivery failed all three pre-registered overlay gates: Night CM1/user dropped **−33.1%**, the All-Hours CM1/user guardrail turned negative, and the headline +14.85% order lift **decayed 87.9% to zero by Week 16**.
+## What the data says
 
----
+Figures cover post-launch Weeks 9–16 (28 September to 22 November 2026). Paid night figures scale control-arm volume to full population so 100% of fixed store overhead isn't loaded onto half the user base.
 
-## Key Verified Metrics (Post-Launch: Weeks 9–16, `2026-09-28` to `2026-11-22`)
+| Finding | Result |
+| :--- | :--- |
+| Paid night order, before store cost (CM1) | +₹59.13 *(+₹45.87 blended)* |
+| Paid night order, after store cost (CM2) | −₹16.34 *(−₹24.36 blended)* |
+| Daytime order, all customers | +₹94.88 |
+| Night profit per user, paid vs. free delivery | ₹38.44 vs. ₹25.71 *(−33.1%)* |
+| All-hours profit per user, free vs. paid | −₹7.75 *(p = 0.014)* |
+| Extra night orders from free delivery | +14.85% overall, −0.03% by Week 16 |
+| Night on-time, 15-minute promise vs. 10-minute clock | 80.31% vs. 28.35% |
 
-| Dimension | Metric | Verified Result |
-| :--- | :--- | :--- |
-| **Data Audit (M1)** | Raw → Clean Delivered / Refunds | `340,249` raw → `3,702` duplicates removed (`1,133` exact + `2,569` non-exact) → **`316,981`** delivered, **`10,005`** refunds (`8,661` cancelled & `900` test excluded; `102,224` UTC rows fixed; `0` pre-launch night orders) |
-| **Night Economics (M2/M3)** | Blended Night CM1 vs. CM2 | CM1 **+₹45.87/order** − Fixed **₹70.23/order** = **CM2 −₹24.36/order** (`−₹34.44` @ 100% refund write-off; all 4 cities blended CM2 negative) |
-| **Scaled Control CM2 (§4.3)** | City-Level Viability (22% Base / 100% Ref.) | **Bengaluru** +₹4.88 / −₹5.80 *(Continue\*)* · **Mumbai** −₹3.71 / −₹14.26 *(Modify)* · **Hyderabad** −₹46.02 / −₹53.75 *(Modify)* · **Gurugram** −₹50.94 / −₹61.65 *(Modify)* |
-| **SLA Reality (Q5)** | Promised vs. Like-for-Like 10-Min On-Time | Promised: Night **80.31%** (15m) vs. Day **66.58%** (10m) · Like-for-like 10m: Night **28.35%** vs. Day **66.58%** |
-| **Experiment Integrity (M4)** | 42,000 Assigned Users (`20,902` Ctl / `21,098` Trt) | SRM $\chi^2 = 0.9147$ ($p = 0.3389$); Weeks 1–8 balance clean (orders $p = 0.8257$, GMV $p = 0.5337$, city mix $p = 0.4925$) |
-| **Primary Metric (M4)** | Night CM1 / Assigned User (ITT) | **₹38.44 → ₹25.71 (−₹12.73, −33.1%)**, $p < 0.0001$, Welch 95% CI `[−₹14.35, −₹11.12]`, 5k bootstrap `[−₹14.30, −₹11.15]` (**−₹261,129.63** arm burn) |
-| **Guardrail (M4)** | All-Hours CM1 / Assigned User (ITT) | **₹362.12 → ₹354.37 (−₹7.75)**, $p = 0.0140$, Welch 95% CI `[−₹13.93, −₹1.57]`, bootstrap `[−₹13.92, −₹1.69]` (daytime orders flat, $p = 0.2752$) |
-| **Demand & Novelty (M4)** | Night Orders / User & Weekly Decay | 8-week lift **0.6501 → 0.7467 (+14.85%**, $p < 0.0001$); conversion flat (**21.18% → 21.53%**, $p = 0.3773$); weekly lift decayed **87.9%** from **+36.57% (Wk 9)** to **−0.03% (Wk 16)** ($p < 0.0001$) |
-| **Basket Distribution** | Control Night GMV Percentiles | Median **₹428.68**, P75 **₹582.42** (`₹570.60` net of discount); only **23.12%** of orders `≥ ₹599` (`36.79% ≥ ₹499`) |
+## Recommendation
 
----
+1. **End free night delivery.** It burned **₹2.61 lakh** at night, lowered full-day profit per user (−₹7.75), failed to attract new night shoppers, and lost all order lift by Week 16.
+2. **Trial 2 night stores instead of 4 in Hyderabad** for four weeks. Stop the trial if 15-minute on-time delivery drops.
+3. **If the trial holds, reduce Gurugram to 2 and Mumbai to 3** (keeping Bengaluru at 4). Moving from 16 to 11 night stores saves **₹6.44 lakh** over 8 weeks and flips scaled night profit from **−₹16.34 to +₹7.24/order**.
+4. **Check refund salvage first.** If refunded goods are a 100% write-off (instead of 22% margin loss), Bengaluru flips from +₹4.88 to −₹5.80 per order.
 
-## Repository Structure
+*Store reductions are a scenario: they assume orders shift to remaining city stores at the same ₹58 rider cost.*
 
-```text
-zippto-night-owl-analysis/
-├── README.md
-├── .gitignore
-├── docs/
-│   ├── Zippto_Night_Owl_Day1_Findings-v3.docx  # Pre-registered Day 1 spec & decision rules
-│   ├── m1_m2_m3_report.md                      # Reconciled M1 audit, M2 waterfall & M3 12-Q answer table
-│   ├── cfo_memo.md                             # M6: One-page executive decision memo
-│   └── ai-judgment-log.md                      # M7: Continuous AI verification & error log
-├── sql/
-│   ├── m1_clean.sql                            # M1: Deterministic DuckDB cleaning pipeline
-│   ├── m3_12_questions.sql                     # M3: 12 business queries (+ 10m SLA & 100% refund sensitivity)
-│   └── m4_experiment_readout.ipynb             # M4: Full ITT readout, CIs, novelty decay & basket percentiles
-└── ziptto_owl_dataset/                         # Synthetic competition CSVs (v1.1, 39.4 MB uncompressed)
+## Run it
+
+**Dashboard:**
+
+```bash
+pip install -r requirements.txt
+streamlit run dashboard/app.py
+```
+
+**SQL pipeline (DuckDB, from repo root):**
+
+```bash
+duckdb zippto.duckdb < sql/m1_clean.sql
+duckdb zippto.duckdb < sql/m3_12_questions.sql
+```
+
+## How it was built
+
+DuckDB SQL for cleaning and analysis, Python (SciPy/pandas) for experiment tests, and Streamlit for the live dashboard.
+
+| Step | File |
+| :--- | :--- |
+| Cleaning pipeline | [`sql/m1_clean.sql`](sql/m1_clean.sql) |
+| The 12 business questions | [`sql/m3_12_questions.sql`](sql/m3_12_questions.sql) |
+| Experiment analysis & CIs | [`sql/m4_experiment_readout.ipynb`](sql/m4_experiment_readout.ipynb) |
+| Interactive dashboard | [`dashboard/app.py`](dashboard/app.py) |
+| Decision rules (written Day 1) | [`docs/`](docs/) |
+| How AI was used and checked | [`docs/ai-judgment-log.md`](docs/ai-judgment-log.md) |
+
+Cleaning took 340,249 raw rows to 316,981 delivered orders and 10,005 refunds—removing 3,702 duplicates (1,133 exact, 2,569 non-exact), converting 102,224 UTC `legacy_pos` timestamps to IST, standardising city spellings, and excluding test and cancelled orders.
+
+## Limits
+
+* The experiment tested free delivery, not whether night delivery should exist.
+* It ran for eight weeks, so longer-term habits are unknown.
+* Profit means contribution margin: it excludes costs not listed in the cost sheet.
+* The data is the synthetic competition dataset (India AI Open, Round 2); `ziptto_owl_dataset/` keeps the upstream archive spelling so relative paths stay consistent.
